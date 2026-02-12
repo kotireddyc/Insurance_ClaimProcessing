@@ -73,10 +73,10 @@
           "builder": "@angular-devkit/build-angular:dev-server",
           "configurations": {
             "production": {
-              "browserTarget": "claim-management-frontend:build:production"
+              "buildTarget": "claim-management-frontend:build:production"
             },
             "development": {
-              "browserTarget": "claim-management-frontend:build:development"
+              "buildTarget": "claim-management-frontend:build:development"
             }
           },
           "defaultConfiguration": "development"
@@ -84,7 +84,7 @@
         "extract-i18n": {
           "builder": "@angular-devkit/build-angular:extract-i18n",
           "options": {
-            "browserTarget": "claim-management-frontend:build"
+            "buildTarget": "claim-management-frontend:build"
           }
         },
         "test": {
