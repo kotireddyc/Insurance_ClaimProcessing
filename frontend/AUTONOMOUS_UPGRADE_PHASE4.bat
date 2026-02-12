@@ -21,11 +21,28 @@ echo.
 pause
 
 REM ============================================================
-REM STEP 1: Update Angular to 19
+REM STEP 1: Update TypeScript and Zone.js FIRST
 REM ============================================================
 
 echo.
-echo [STEP 1/8] Updating Angular to v19...
+echo [STEP 1/8] Updating TypeScript and Zone.js...
+echo.
+echo Angular 19 requires TypeScript ^>=5.4.0 and ^<5.7.0
+echo Installing TypeScript 5.5.x and Zone.js 0.14.x
+echo.
+
+call npm install typescript@~5.5.0 zone.js@~0.14.0 --save-dev
+
+echo.
+echo ✓ TypeScript 5.5.x and Zone.js 0.14.x installed
+echo.
+
+REM ============================================================
+REM STEP 2: Update Angular to 19
+REM ============================================================
+
+echo.
+echo [STEP 2/8] Updating Angular to v19...
 echo.
 
 call ng update @angular/core@19 @angular/cli@19 --force
@@ -33,20 +50,6 @@ call ng update @angular/material@19 --force
 
 echo.
 echo ✓ Angular 19 updated
-echo.
-
-REM ============================================================
-REM STEP 2: Update TypeScript and Zone.js
-REM ============================================================
-
-echo.
-echo [STEP 2/8] Updating TypeScript and Zone.js...
-echo.
-
-call npm install typescript@~5.5.0 zone.js@~0.14.0
-
-echo.
-echo ✓ TypeScript and Zone.js updated
 echo.
 
 REM ============================================================
