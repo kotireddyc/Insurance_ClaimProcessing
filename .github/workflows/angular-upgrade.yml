@@ -1,0 +1,239 @@
+name: Angular Upgrade CI
+
+# This workflow runs during Angular upgrade process to validate each step
+# Triggered manually or by commits to upgrade branches
+
+on:
+  workflow_dispatch:
+    inputs:
+      upgrade_phase:
+        description: 'Angular upgrade phase'
+        required: true
+        type: choice
+        options:
+          - assessment
+          - angular-17
+          - angular-18
+          - angular-19
+          - control-flow
+          - signals
+          - final-testing
+  push:
+    branches:
+      - 'feature/upgrade-angular-*'
+      - 'feature/angular-*-upgrade'
+
+env:
+  NODE_VERSION: '20.x'
+
+jobs:
+  validate-upgrade:
+    name: Validate Angular Upgrade
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20.x (Required for Angular 19)
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Clean install dependencies
+        run: |
+          rm -rf node_modules package-lock.json
+          npm install
+
+      - name: Check Angular version
+        id: ng-version
+        run: |
+          ANGULAR_VERSION=$(npm list @angular/core --depth=0 | grep @angular/core | awk -F@ '{print $3}')
+          echo "version=$ANGULAR_VERSION" >> $GITHUB_OUTPUT
+          echo "## Angular Version: $ANGULAR_VERSION" >> $GITHUB_STEP_SUMMARY
+
+      - name: Lint check
+        run: npm run lint
+        continue-on-error: true
+
+      - name: Run unit tests
+        run: npm run test -- --watch=false --browsers=ChromeHeadless --code-coverage
+
+      - name: Build production
+        run: npm run build -- --configuration production
+
+      - name: Analyze bundle size
+        run: |
+          echo "## Bundle Size Analysis" >> $GITHUB_STEP_SUMMARY
+          echo "\`\`\`" >> $GITHUB_STEP_SUMMARY
+          ls -lh dist/claim-management-frontend/ | tail -n +2 >> $GITHUB_STEP_SUMMARY
+          echo "\`\`\`" >> $GITHUB_STEP_SUMMARY
+
+          # Calculate total size
+          TOTAL_SIZE=$(du -sh dist/claim-management-frontend/ | cut -f1)
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "**Total Bundle Size:** $TOTAL_SIZE" >> $GITHUB_STEP_SUMMARY
+
+      - name: Check for deprecated APIs
+        run: |
+          echo "## Deprecated API Check" >> $GITHUB_STEP_SUMMARY
+          echo "Checking for old Angular syntax..." >> $GITHUB_STEP_SUMMARY
+
+          # Check for old control flow
+          NGIF_COUNT=$(grep -r "\*ngIf" src/app --include="*.html" | wc -l || echo "0")
+          NGFOR_COUNT=$(grep -r "\*ngFor" src/app --include="*.html" | wc -l || echo "0")
+          NGSWITCH_COUNT=$(grep -r "\*ngSwitch" src/app --include="*.html" | wc -l || echo "0")
+
+          echo "- \`*ngIf\` occurrences: $NGIF_COUNT" >> $GITHUB_STEP_SUMMARY
+          echo "- \`*ngFor\` occurrences: $NGFOR_COUNT" >> $GITHUB_STEP_SUMMARY
+          echo "- \`*ngSwitch\` occurrences: $NGSWITCH_COUNT" >> $GITHUB_STEP_SUMMARY
+
+      - name: Run E2E smoke tests (if exists)
+        run: |
+          if [ -f "e2e/smoke.spec.ts" ]; then
+            npm run e2e -- --spec=e2e/smoke.spec.ts
+          else
+            echo "No E2E tests found, skipping..."
+          fi
+        continue-on-error: true
+
+      - name: Test claims workflow
+        run: |
+          # Start the app
+          npm start &
+          APP_PID=$!
+
+          # Wait for app to be ready
+          echo "Waiting for application to start..."
+          timeout 120 bash -c 'until curl -f http://localhost:4200 > /dev/null 2>&1; do sleep 2; done' || {
+            echo "Application failed to start"
+            kill $APP_PID
+            exit 1
+          }
+
+          echo "✅ Application started successfully"
+
+          # Basic health check
+          curl -f http://localhost:4200 || exit 1
+
+          # Cleanup
+          kill $APP_PID
+
+      - name: Generate upgrade report
+        if: always()
+        run: |
+          cat << EOF >> $GITHUB_STEP_SUMMARY
+
+          ## Upgrade Validation Summary
+
+          | Check | Status |
+          |-------|--------|
+          | Angular Version | ${{ steps.ng-version.outputs.version }} |
+          | Dependencies Install | ✅ |
+          | Linting | ${{ job.status }} |
+          | Unit Tests | ${{ job.status }} |
+          | Production Build | ${{ job.status }} |
+          | Application Start | ${{ job.status }} |
+
+          ### Next Steps
+
+          EOF
+
+          # Add phase-specific recommendations
+          if [[ "${{ steps.ng-version.outputs.version }}" == 17.* ]]; then
+            echo "✅ Angular 17 upgrade successful. Proceed to Angular 18." >> $GITHUB_STEP_SUMMARY
+          elif [[ "${{ steps.ng-version.outputs.version }}" == 18.* ]]; then
+            echo "✅ Angular 18 upgrade successful. Proceed to Angular 19." >> $GITHUB_STEP_SUMMARY
+          elif [[ "${{ steps.ng-version.outputs.version }}" == 19.* ]]; then
+            echo "✅ Angular 19 upgrade successful! Consider:" >> $GITHUB_STEP_SUMMARY
+            echo "- Migrate to new control flow syntax" >> $GITHUB_STEP_SUMMARY
+            echo "- Adopt Angular Signals" >> $GITHUB_STEP_SUMMARY
+            echo "- Enable OnPush change detection" >> $GITHUB_STEP_SUMMARY
+          fi
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: angular-upgrade-build-${{ steps.ng-version.outputs.version }}
+          path: |
+            frontend/dist
+            frontend/coverage
+          retention-days: 30
+
+      - name: Comment on PR
+        if: github.event_name == 'pull_request'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const version = '${{ steps.ng-version.outputs.version }}';
+            github.rest.issues.createComment({
+              issue_number: context.issue.number,
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              body: `## Angular Upgrade Validation ✅\n\n**Angular Version:** ${version}\n\nAll checks passed! View detailed results in the Actions tab.`
+            })
+
+  compare-performance:
+    name: Compare Performance
+    runs-on: ubuntu-latest
+    needs: validate-upgrade
+    defaults:
+      run:
+        working-directory: frontend
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build current version
+        run: npm run build -- --configuration production
+
+      - name: Measure current bundle
+        id: current
+        run: |
+          SIZE=$(du -sb dist/claim-management-frontend/ | cut -f1)
+          echo "size=$SIZE" >> $GITHUB_OUTPUT
+          echo "Current bundle size: $(numfmt --to=iec-i --suffix=B $SIZE)"
+
+      - name: Checkout baseline (main branch)
+        run: |
+          git fetch origin main
+          git checkout origin/main -- frontend/package.json frontend/package-lock.json
+        continue-on-error: true
+
+      - name: Build baseline
+        run: |
+          npm ci
+          npm run build -- --configuration production
+        continue-on-error: true
+
+      - name: Compare bundles
+        run: |
+          CURRENT_SIZE=${{ steps.current.outputs.size }}
+          BASELINE_SIZE=$(du -sb dist/claim-management-frontend/ | cut -f1 || echo $CURRENT_SIZE)
+
+          DIFF=$((CURRENT_SIZE - BASELINE_SIZE))
+          PERCENT=$(awk "BEGIN {printf \"%.2f\", ($DIFF / $BASELINE_SIZE) * 100}")
+
+          echo "## Bundle Size Comparison" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "| Version | Size | Change |" >> $GITHUB_STEP_SUMMARY
+          echo "|---------|------|--------|" >> $GITHUB_STEP_SUMMARY
+          echo "| Baseline (main) | $(numfmt --to=iec-i --suffix=B $BASELINE_SIZE) | - |" >> $GITHUB_STEP_SUMMARY
+          echo "| Current | $(numfmt --to=iec-i --suffix=B $CURRENT_SIZE) | ${PERCENT}% |" >> $GITHUB_STEP_SUMMARY

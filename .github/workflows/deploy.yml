@@ -1,0 +1,222 @@
+name: Deploy to Production
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: 'Deployment environment'
+        required: true
+        type: choice
+        options:
+          - staging
+          - production
+  push:
+    branches:
+      - main
+    tags:
+      - 'v*'
+
+env:
+  NODE_VERSION: '20.x'
+
+jobs:
+  deploy-staging:
+    name: Deploy to Staging
+    runs-on: ubuntu-latest
+    if: github.event.inputs.environment == 'staging' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+    environment:
+      name: staging
+      url: https://staging.insurance-claims.example.com
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Build frontend
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build -- --configuration production
+
+      - name: Build backend
+        working-directory: backend
+        run: |
+          npm ci
+          npm run build
+
+      - name: Deploy to staging server
+        uses: appleboy/ssh-action@v1.0.0
+        with:
+          host: ${{ secrets.STAGING_HOST }}
+          username: ${{ secrets.STAGING_USER }}
+          key: ${{ secrets.STAGING_SSH_KEY }}
+          script: |
+            cd /var/www/insurance-claims
+            git pull origin main
+            docker compose -f docker-compose.staging.yml down
+            docker compose -f docker-compose.staging.yml up -d --build
+
+      - name: Verify deployment
+        run: |
+          echo "Waiting for services to be ready..."
+          sleep 30
+          curl -f https://staging.insurance-claims.example.com/api/health || exit 1
+          echo "✅ Staging deployment successful!"
+
+  deploy-production:
+    name: Deploy to Production
+    runs-on: ubuntu-latest
+    if: github.event.inputs.environment == 'production' || startsWith(github.ref, 'refs/tags/v')
+    environment:
+      name: production
+      url: https://insurance-claims.example.com
+    needs: [test-production-build]
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Build frontend
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build -- --configuration production
+
+      - name: Build backend
+        working-directory: backend
+        run: |
+          npm ci
+          npm run build
+
+      - name: Create deployment package
+        run: |
+          tar -czf deployment.tar.gz \
+            frontend/dist \
+            backend/dist \
+            docker-compose.yml \
+            nginx.conf
+
+      - name: Upload to S3 (backup)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: us-east-1
+
+      - name: Deploy to production
+        uses: appleboy/ssh-action@v1.0.0
+        with:
+          host: ${{ secrets.PROD_HOST }}
+          username: ${{ secrets.PROD_USER }}
+          key: ${{ secrets.PROD_SSH_KEY }}
+          script: |
+            cd /var/www/insurance-claims
+
+            # Backup current version
+            docker compose exec backend npm run backup:db
+
+            # Pull latest code
+            git fetch --tags
+            git checkout ${{ github.ref_name }}
+
+            # Deploy with zero-downtime
+            docker compose -f docker-compose.prod.yml pull
+            docker compose -f docker-compose.prod.yml up -d --no-deps --build backend
+            sleep 10
+            docker compose -f docker-compose.prod.yml up -d --no-deps --build frontend
+
+            # Cleanup old images
+            docker image prune -af
+
+      - name: Health check
+        run: |
+          echo "Performing health checks..."
+
+          # Backend health check
+          for i in {1..30}; do
+            if curl -f https://insurance-claims.example.com/api/health; then
+              echo "✅ Backend is healthy"
+              break
+            fi
+            echo "Waiting for backend... ($i/30)"
+            sleep 5
+          done
+
+          # Frontend health check
+          curl -f https://insurance-claims.example.com || exit 1
+          echo "✅ Frontend is healthy"
+
+      - name: Notify deployment
+        uses: 8398a7/action-slack@v3
+        if: always()
+        with:
+          status: ${{ job.status }}
+          text: |
+            Production Deployment ${{ job.status }}
+            Version: ${{ github.ref_name }}
+            Deployed by: ${{ github.actor }}
+          webhook_url: ${{ secrets.SLACK_WEBHOOK }}
+
+      - name: Rollback on failure
+        if: failure()
+        uses: appleboy/ssh-action@v1.0.0
+        with:
+          host: ${{ secrets.PROD_HOST }}
+          username: ${{ secrets.PROD_USER }}
+          key: ${{ secrets.PROD_SSH_KEY }}
+          script: |
+            cd /var/www/insurance-claims
+            echo "🔄 Rolling back to previous version..."
+            git checkout -
+            docker compose -f docker-compose.prod.yml up -d --build
+            echo "✅ Rollback complete"
+
+  test-production-build:
+    name: Test Production Build
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Test backend build
+        working-directory: backend
+        run: |
+          npm ci
+          npm run build
+          npm run test:cov
+
+      - name: Test frontend build
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build -- --configuration production
+          npm run test -- --watch=false --browsers=ChromeHeadless
+
+      - name: Smoke test
+        run: |
+          docker compose up -d
+          sleep 20
+
+          # Test backend
+          curl -f http://localhost:3000/api || exit 1
+
+          # Test frontend
+          curl -f http://localhost:4200 || exit 1
+
+          docker compose down
