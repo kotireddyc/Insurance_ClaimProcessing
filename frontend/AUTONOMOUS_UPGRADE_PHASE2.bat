@@ -34,11 +34,27 @@ if not exist "package.json" (
 )
 
 REM ============================================================
-REM STEP 1: Update Angular Core and CLI to 17
+REM STEP 1: Fix TypeScript Version for Angular 17
 REM ============================================================
 
 echo.
-echo [STEP 1/7] Updating Angular Core and CLI to v17...
+echo [STEP 1/8] Installing compatible TypeScript version...
+echo.
+echo Angular 17 requires TypeScript ^>=5.2.0 and ^<5.5.0
+echo.
+
+call npm install typescript@~5.2.0 --save-dev
+
+echo.
+echo ✓ TypeScript 5.2.x installed
+echo.
+
+REM ============================================================
+REM STEP 2: Update Angular Core and CLI to 17
+REM ============================================================
+
+echo.
+echo [STEP 2/8] Updating Angular Core and CLI to v17...
 echo.
 
 call ng update @angular/core@17 @angular/cli@17 --force
@@ -56,11 +72,11 @@ echo ✓ Angular Core and CLI updated to v17
 echo.
 
 REM ============================================================
-REM STEP 2: Update Angular Material to 17
+REM STEP 3: Update Angular Material to 17
 REM ============================================================
 
 echo.
-echo [STEP 2/7] Updating Angular Material to v17...
+echo [STEP 3/8] Updating Angular Material to v17...
 echo.
 
 call ng update @angular/material@17 --force
@@ -80,7 +96,7 @@ REM STEP 3: Install Dependencies
 REM ============================================================
 
 echo.
-echo [STEP 3/7] Installing dependencies...
+echo [STEP 4/8] Installing dependencies...
 echo.
 
 call npm install
@@ -101,7 +117,7 @@ REM STEP 4: Build Application
 REM ============================================================
 
 echo.
-echo [STEP 4/7] Building application...
+echo [STEP 5/8] Building application...
 echo.
 
 call npm run build
@@ -123,7 +139,7 @@ REM STEP 5: Run Tests
 REM ============================================================
 
 echo.
-echo [STEP 5/7] Running tests...
+echo [STEP 6/8] Running tests...
 echo.
 
 call npm test -- --watch=false --browsers=ChromeHeadless
@@ -144,7 +160,7 @@ REM STEP 6: Display Current Version
 REM ============================================================
 
 echo.
-echo [STEP 6/7] Verifying Angular version...
+echo [STEP 7/8] Verifying Angular version...
 echo.
 
 call ng version | findstr "Angular CLI"
@@ -157,7 +173,7 @@ REM STEP 7: Git Commit
 REM ============================================================
 
 echo.
-echo [STEP 7/7] Committing changes...
+echo [STEP 8/8] Committing changes...
 echo.
 
 git add .

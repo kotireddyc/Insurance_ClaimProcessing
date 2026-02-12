@@ -19,11 +19,27 @@ echo.
 pause
 
 REM ============================================================
-REM STEP 1: Update Angular to 18
+REM STEP 1: Install TypeScript for Angular 18
 REM ============================================================
 
 echo.
-echo [STEP 1/7] Updating Angular to v18...
+echo [STEP 1/8] Installing compatible TypeScript version...
+echo.
+echo Angular 18 requires TypeScript ^>=5.4.0 and ^<5.6.0
+echo.
+
+call npm install typescript@~5.4.0 --save-dev
+
+echo.
+echo ✓ TypeScript 5.4.x installed
+echo.
+
+REM ============================================================
+REM STEP 2: Update Angular to 18
+REM ============================================================
+
+echo.
+echo [STEP 2/8] Updating Angular to v18...
 echo.
 
 call ng update @angular/core@18 @angular/cli@18 --force
@@ -38,7 +54,7 @@ REM STEP 2: Install Dependencies
 REM ============================================================
 
 echo.
-echo [STEP 2/7] Installing dependencies...
+echo [STEP 3/8] Installing dependencies...
 echo.
 
 call npm install
@@ -52,7 +68,7 @@ REM STEP 3: Build
 REM ============================================================
 
 echo.
-echo [STEP 3/7] Building application...
+echo [STEP 4/8] Building application...
 echo.
 
 call npm run build
@@ -72,7 +88,7 @@ REM STEP 4: Tests
 REM ============================================================
 
 echo.
-echo [STEP 4/7] Running tests...
+echo [STEP 5/8] Running tests...
 echo.
 
 call npm test -- --watch=false --browsers=ChromeHeadless
@@ -86,7 +102,7 @@ REM STEP 5: Verify Version
 REM ============================================================
 
 echo.
-echo [STEP 5/7] Verifying version...
+echo [STEP 6/8] Verifying version...
 echo.
 
 call ng version | findstr "Angular"
@@ -98,7 +114,7 @@ REM STEP 6: Commit
 REM ============================================================
 
 echo.
-echo [STEP 6/7] Committing changes...
+echo [STEP 7/8] Committing changes...
 echo.
 
 git add .
