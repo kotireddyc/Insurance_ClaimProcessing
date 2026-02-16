@@ -19,10 +19,10 @@ if "%ANTHROPIC_API_KEY%"=="" (
     echo To set your API key:
     echo.
     echo PowerShell:
-    echo   $env:ANTHROPIC_API_KEY="sk-ant-api03-your-key-here"
+    echo   $env:ANTHROPIC_API_KEY="your-api-key-here"
     echo.
     echo CMD:
-    echo   set ANTHROPIC_API_KEY=sk-ant-api03-your-key-here
+    echo   set ANTHROPIC_API_KEY=your-api-key-here
     echo.
     echo Get your API key from: https://console.anthropic.com/settings/keys
     echo.
