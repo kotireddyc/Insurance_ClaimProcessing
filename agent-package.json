@@ -1,0 +1,39 @@
+{
+  "name": "angular-upgrade-agent",
+  "version": "1.0.0",
+  "description": "Autonomous Angular upgrade agent using Claude SDK",
+  "main": "angular-upgrade-agent.ts",
+  "scripts": {
+    "agent": "ts-node angular-upgrade-agent.ts",
+    "agent:summary": "ts-node angular-upgrade-agent.ts summary",
+    "agent:phase1": "ts-node angular-upgrade-agent.ts phase 1",
+    "agent:phase2": "ts-node angular-upgrade-agent.ts phase 2",
+    "agent:phase3": "ts-node angular-upgrade-agent.ts phase 3",
+    "agent:phase4": "ts-node angular-upgrade-agent.ts phase 4",
+    "agent:phase5": "ts-node angular-upgrade-agent.ts phase 5",
+    "agent:all": "ts-node angular-upgrade-agent.ts all",
+    "agent:dry-run": "ts-node angular-upgrade-agent.ts all --dry-run",
+    "setup": "npm install && echo '✅ Agent setup complete! Set ANTHROPIC_API_KEY and run: npm run agent:summary'"
+  },
+  "keywords": [
+    "angular",
+    "upgrade",
+    "automation",
+    "claude",
+    "ai",
+    "agent"
+  ],
+  "author": "Claude Sonnet 4.5",
+  "license": "MIT",
+  "dependencies": {
+    "@anthropic-ai/sdk": "^0.27.0"
+  },
+  "devDependencies": {
+    "@types/node": "^20.10.0",
+    "ts-node": "^10.9.2",
+    "typescript": "^5.3.3"
+  },
+  "engines": {
+    "node": ">=20.11.0"
+  }
+}
