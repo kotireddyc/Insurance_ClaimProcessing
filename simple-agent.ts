@@ -11,6 +11,9 @@ import * as fs from 'fs/promises';
 
 const execAsync = promisify(exec);
 
+// Type for tools compatible with Anthropic SDK
+type Tool = Anthropic.Messages.Tool;
+
 class SimpleAgent {
   private client: Anthropic;
   private conversationHistory: any[] = [];
@@ -22,16 +25,16 @@ class SimpleAgent {
   /**
    * Define available tools
    */
-  private getTools() {
+  private getTools(): Tool[] {
     return [
       {
         name: 'read_file',
         description: 'Read the contents of a file',
         input_schema: {
-          type: 'object',
+          type: 'object' as const,
           properties: {
             file_path: {
-              type: 'string',
+              type: 'string' as const,
               description: 'Path to the file to read'
             }
           },
@@ -42,10 +45,10 @@ class SimpleAgent {
         name: 'execute_command',
         description: 'Execute a shell command',
         input_schema: {
-          type: 'object',
+          type: 'object' as const,
           properties: {
             command: {
-              type: 'string',
+              type: 'string' as const,
               description: 'The command to execute'
             }
           },
@@ -56,10 +59,10 @@ class SimpleAgent {
         name: 'list_files',
         description: 'List files in a directory',
         input_schema: {
-          type: 'object',
+          type: 'object' as const,
           properties: {
             directory: {
-              type: 'string',
+              type: 'string' as const,
               description: 'Path to directory'
             }
           },
@@ -70,14 +73,14 @@ class SimpleAgent {
         name: 'search_text',
         description: 'Search for text in a file',
         input_schema: {
-          type: 'object',
+          type: 'object' as const,
           properties: {
             file_path: {
-              type: 'string',
+              type: 'string' as const,
               description: 'File to search in'
             },
             search_term: {
-              type: 'string',
+              type: 'string' as const,
               description: 'Text to search for'
             }
           },
