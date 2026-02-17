@@ -1,21 +1,20 @@
 /* You can add global styles to this file, and also import other style files */
 @use '@angular/material' as mat;
 
-// Define custom enterprise theme
-$primary: mat.define-palette(mat.$blue-palette, 700, 500, 900);
-$accent: mat.define-palette(mat.$gray-palette, 600, 400, 800);
-$warn: mat.define-palette(mat.$red-palette);
+@include mat.core();
 
-$theme: mat.define-light-theme((
+// Define custom enterprise theme using M3 (Material Design 3)
+$theme: mat.define-theme((
   color: (
-    primary: $primary,
-    accent: $accent,
-    warn: $warn,
+    theme-type: light,
+    primary: mat.$blue-palette,
+    tertiary: mat.$cyan-palette,
   )
 ));
 
-@include mat.core();
-@include mat.all-component-themes($theme);
+html {
+  @include mat.all-component-themes($theme);
+}
 
 // Global styles
 html, body {
