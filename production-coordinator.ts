@@ -23,7 +23,7 @@ import { CorrectAgenticAgent, AgentResult } from './correct-agentic-agent.js';
 // Type Definitions
 // ============================================================================
 
-interface Context {
+export interface Context {
   userId: string;
   user?: {
     name: string;
