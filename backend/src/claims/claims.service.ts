@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { v4 as uuidv4 } from 'uuid';
-import { CreateClaimDto, UpdateClaimStatusDto, ClaimResponseDto, ClaimStatus } from './dto/claim.dto';
+import { CreateClaimDto, UpdateClaimStatusDto, ClaimResponseDto, ClaimStatus, ClaimType, PaginatedClaimsResponseDto } from './dto/claim.dto';
 
 @Injectable()
 export class ClaimsService {
@@ -246,6 +246,7 @@ export class ClaimsService {
     this.claims[claimIndex] = {
       ...this.claims[claimIndex],
       status: updateStatusDto.status,
+      reason: updateStatusDto.reason,
       updatedAt: new Date(),
     };
 
@@ -254,6 +255,31 @@ export class ClaimsService {
 
   async getClaimsByStatus(status: ClaimStatus): Promise<ClaimResponseDto[]> {
     return this.claims.filter(claim => claim.status === status);
+  }
+
+  async findFiltered(filters: {
+    status?: ClaimStatus;
+    type?: ClaimType;
+    page?: number;
+    limit?: number;
+  }): Promise<PaginatedClaimsResponseDto> {
+    let results = [...this.claims];
+
+    if (filters.status) {
+      results = results.filter(c => c.status === filters.status);
+    }
+    if (filters.type) {
+      results = results.filter(c => c.type === filters.type);
+    }
+
+    const total = results.length;
+    const page = filters.page ?? 1;
+    const limit = filters.limit ?? total || 1;
+    const totalPages = Math.ceil(total / limit);
+    const start = (page - 1) * limit;
+    const data = results.slice(start, start + limit);
+
+    return { data, total, page, limit, totalPages };
   }
 
   async getClaimsCount(): Promise<{

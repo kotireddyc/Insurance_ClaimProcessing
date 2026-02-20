@@ -1,7 +1,7 @@
-import { Controller, Get, Post, Put, Body, Param, UseGuards, Request } from '@nestjs/common';
-import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
+import { Controller, Get, Post, Put, Body, Param, Query, UseGuards, Request } from '@nestjs/common';
+import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth, ApiQuery } from '@nestjs/swagger';
 import { ClaimsService } from './claims.service';
-import { CreateClaimDto, UpdateClaimStatusDto, ClaimResponseDto } from './dto/claim.dto';
+import { CreateClaimDto, UpdateClaimStatusDto, ClaimResponseDto, ClaimStatus, ClaimType, PaginatedClaimsResponseDto } from './dto/claim.dto';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 
 @ApiTags('Claims')
@@ -12,14 +12,24 @@ export class ClaimsController {
   constructor(private claimsService: ClaimsService) {}
 
   @Get()
-  @ApiOperation({ summary: 'Get all claims' })
-  @ApiResponse({
-    status: 200,
-    description: 'List of all claims',
-    type: [ClaimResponseDto],
-  })
-  async findAll(): Promise<ClaimResponseDto[]> {
-    return this.claimsService.findAll();
+  @ApiOperation({ summary: 'Get claims with optional filtering and pagination' })
+  @ApiQuery({ name: 'status', required: false, enum: ClaimStatus, description: 'Filter by claim status' })
+  @ApiQuery({ name: 'type', required: false, enum: ClaimType, description: 'Filter by claim type' })
+  @ApiQuery({ name: 'page', required: false, type: Number, description: 'Page number (1-based, default: 1)' })
+  @ApiQuery({ name: 'limit', required: false, type: Number, description: 'Items per page (default: all)' })
+  @ApiResponse({ status: 200, description: 'Paginated list of claims', type: PaginatedClaimsResponseDto })
+  async findAll(
+    @Query('status') status?: ClaimStatus,
+    @Query('type') type?: ClaimType,
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
+  ): Promise<PaginatedClaimsResponseDto> {
+    return this.claimsService.findFiltered({
+      status,
+      type,
+      page: page ? parseInt(page, 10) : undefined,
+      limit: limit ? parseInt(limit, 10) : undefined,
+    });
   }
 
   @Get(':id')

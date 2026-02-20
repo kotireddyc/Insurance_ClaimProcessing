@@ -4,6 +4,7 @@
  */
 import { executeCommandStreaming } from '../utils/exec.js';
 import { parseBreakingChanges, parsePackageUpdates } from '../utils/angular-utils.js';
+import { classifyError, mcpError } from '../utils/mcp-error.js';
 
 export const runAngularUpdateTool = {
   name: 'run_angular_update',
@@ -73,17 +74,55 @@ export async function runAngularUpdate(args: any) {
     });
 
     if (!result.success) {
-      return {
-        content: [{
-          type: 'text',
-          text: JSON.stringify({
-            success: false,
-            error: result.stderr || result.stdout,
-            exitCode: result.exitCode,
-          }, null, 2),
-        }],
-        isError: true,
-      };
+      const output = result.stderr || result.stdout;
+      const lowerOutput = output.toLowerCase();
+
+      // Peer/version conflict — agent must resolve manually, not retry blindly
+      if (lowerOutput.includes('peer dep') || lowerOutput.includes('incompatible peer') || lowerOutput.includes('conflict')) {
+        return mcpError({
+          errorCode: 'DEPENDENCY_CONFLICT',
+          errorCategory: 'BUSINESS',
+          message: 'ng update failed due to dependency conflicts. Manual resolution is required.',
+          retryable: false,
+          suggestedAction: 'Run analyze_upgrade_compatibility to identify conflicting packages, resolve them, then retry.',
+          context: { packages, exitCode: result.exitCode, output: output.substring(0, 500) },
+        });
+      }
+
+      // Network failure fetching packages — transient, safe to retry
+      if (lowerOutput.includes('econnrefused') || lowerOutput.includes('network') || lowerOutput.includes('etimedout')) {
+        return mcpError({
+          errorCode: 'NETWORK_ERROR',
+          errorCategory: 'TRANSIENT',
+          message: 'ng update failed due to a network error while fetching packages.',
+          retryable: true,
+          retryAfterMs: 10000,
+          suggestedAction: 'Check network connectivity and retry.',
+          context: { packages, exitCode: result.exitCode },
+        });
+      }
+
+      // Uncommitted changes blocking the update
+      if (lowerOutput.includes('uncommitted changes') || lowerOutput.includes('working tree')) {
+        return mcpError({
+          errorCode: 'UNCOMMITTED_CHANGES',
+          errorCategory: 'BUSINESS',
+          message: 'ng update requires a clean working tree. Commit or stash your changes first.',
+          retryable: false,
+          suggestedAction: 'Run create_upgrade_checkpoint to save state, then retry with allowDirty: true or commit changes.',
+          context: { packages, exitCode: result.exitCode },
+        });
+      }
+
+      // General execution failure
+      return mcpError({
+        errorCode: 'NG_UPDATE_FAILED',
+        errorCategory: 'EXECUTION',
+        message: `ng update exited with code ${result.exitCode}.`,
+        retryable: false,
+        suggestedAction: 'Inspect the output for specific errors. Consider running with dryRun: true first.',
+        context: { packages, exitCode: result.exitCode, output: output.substring(0, 500) },
+      });
     }
 
     // Parse output
@@ -118,15 +157,7 @@ export async function runAngularUpdate(args: any) {
         text: JSON.stringify(response, null, 2),
       }],
     };
-  } catch (error: any) {
-    return {
-      content: [{
-        type: 'text',
-        text: JSON.stringify({
-          error: `Failed to run ng update: ${error.message}`,
-        }, null, 2),
-      }],
-      isError: true,
-    };
+  } catch (error: unknown) {
+    return mcpError(classifyError(error, 'run_angular_update', { packages, projectPath }));
   }
 }

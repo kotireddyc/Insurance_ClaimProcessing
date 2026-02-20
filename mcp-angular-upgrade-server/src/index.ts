@@ -14,6 +14,7 @@ import {
   ListToolsRequestSchema,
 } from '@modelcontextprotocol/sdk/types.js';
 import { toolDefinitions, toolHandlers } from './tools/index.js';
+import { classifyError, mcpError } from './utils/mcp-error.js';
 
 // Create MCP server
 const server = new Server(
@@ -51,32 +52,24 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
   const handler = toolHandlers[name];
 
   if (!handler) {
-    const error = `Unknown tool: ${name}`;
-    console.error(`❌ ${error}`);
-    return {
-      content: [{
-        type: 'text',
-        text: JSON.stringify({ error }, null, 2),
-      }],
-      isError: true,
-    };
+    console.error(`❌ Unknown tool: ${name}`);
+    return mcpError({
+      errorCode: 'UNKNOWN_TOOL',
+      errorCategory: 'VALIDATION',
+      message: `Tool "${name}" is not registered on this server.`,
+      retryable: false,
+      suggestedAction: `Call list_tools to see available tool names.`,
+      context: { requestedTool: name },
+    });
   }
 
   try {
     const result = await handler(args);
     console.error(`✅ Tool ${name} completed successfully`);
     return result;
-  } catch (error: any) {
-    console.error(`❌ Tool ${name} failed: ${error.message}`);
-    return {
-      content: [{
-        type: 'text',
-        text: JSON.stringify({
-          error: `Tool execution failed: ${error.message}`,
-        }, null, 2),
-      }],
-      isError: true,
-    };
+  } catch (error: unknown) {
+    console.error(`❌ Tool ${name} failed:`, error);
+    return mcpError(classifyError(error, name, { args }));
   }
 });
 

@@ -3,6 +3,7 @@
  * Rollback to previous checkpoint
  */
 import { executeCommand } from '../utils/exec.js';
+import { classifyError, mcpError } from '../utils/mcp-error.js';
 
 export const rollbackUpgradeTool = {
   name: 'rollback_upgrade',
@@ -36,19 +37,19 @@ export async function rollbackUpgrade(args: any) {
   } = args;
 
   try {
-    // Check for uncommitted changes
+    // Check for uncommitted changes — BUSINESS: user must act before proceeding
     const statusResult = await executeCommand('git status --porcelain', { cwd: projectPath });
     if (statusResult.stdout.trim()) {
-      return {
-        content: [{
-          type: 'text',
-          text: JSON.stringify({
-            error: 'Uncommitted changes detected. Commit or stash changes before rollback.',
-            uncommittedFiles: statusResult.stdout.split('\n').slice(0, 10),
-          }, null, 2),
-        }],
-        isError: true,
-      };
+      return mcpError({
+        errorCode: 'UNCOMMITTED_CHANGES',
+        errorCategory: 'BUSINESS',
+        message: 'Rollback blocked: uncommitted changes detected in the working tree.',
+        retryable: false,
+        suggestedAction: 'Commit or stash your changes with "git stash", then retry rollback.',
+        context: {
+          uncommittedFiles: statusResult.stdout.split('\n').filter(Boolean).slice(0, 10),
+        },
+      });
     }
 
     // Checkout checkpoint
@@ -57,15 +58,21 @@ export async function rollbackUpgrade(args: any) {
     });
 
     if (!checkoutResult.success) {
-      return {
-        content: [{
-          type: 'text',
-          text: JSON.stringify({
-            error: `Failed to checkout checkpoint: ${checkoutResult.stderr}`,
-          }, null, 2),
-        }],
-        isError: true,
-      };
+      const stderr = checkoutResult.stderr ?? '';
+      // "did not match any" means the tag/commit doesn't exist — VALIDATION
+      const isUnknownRef = stderr.includes('did not match') || stderr.includes('unknown revision');
+      return mcpError({
+        errorCode: isUnknownRef ? 'CHECKPOINT_NOT_FOUND' : 'GIT_CHECKOUT_FAILED',
+        errorCategory: isUnknownRef ? 'VALIDATION' : 'EXECUTION',
+        message: isUnknownRef
+          ? `Checkpoint "${checkpoint}" not found. It may have been deleted or the name is incorrect.`
+          : `git checkout failed: ${stderr}`,
+        retryable: false,
+        suggestedAction: isUnknownRef
+          ? 'Run "git tag -l" to list available checkpoints, then retry with a valid tag name.'
+          : 'Inspect the git error above. Check for a locked .git/index file.',
+        context: { checkpoint, stderr },
+      });
     }
 
     // Reinstall dependencies if requested
@@ -77,15 +84,17 @@ export async function rollbackUpgrade(args: any) {
       });
 
       if (!installResult.success) {
-        return {
-          content: [{
-            type: 'text',
-            text: JSON.stringify({
-              warning: 'Rollback successful but npm install failed',
-              error: installResult.stderr,
-            }, null, 2),
-          }],
-        };
+        // Rollback succeeded but npm install failed — this IS an error, not a warning.
+        // The working tree is restored but unusable until deps are installed.
+        return mcpError({
+          errorCode: 'NPM_INSTALL_FAILED',
+          errorCategory: 'TRANSIENT',
+          message: `Rolled back to ${checkpoint} but npm install failed. The project may not run until dependencies are installed.`,
+          retryable: true,
+          retryAfterMs: 5000,
+          suggestedAction: 'Run npm install manually in the project directory, or retry this tool with reinstallDependencies: true.',
+          context: { checkpoint, stderr: installResult.stderr?.substring(0, 300) },
+        });
       }
     }
 
@@ -119,15 +128,7 @@ export async function rollbackUpgrade(args: any) {
         }, null, 2),
       }],
     };
-  } catch (error: any) {
-    return {
-      content: [{
-        type: 'text',
-        text: JSON.stringify({
-          error: `Failed to rollback: ${error.message}`,
-        }, null, 2),
-      }],
-      isError: true,
-    };
+  } catch (error: unknown) {
+    return mcpError(classifyError(error, 'rollback_upgrade', { projectPath, checkpoint }));
   }
 }

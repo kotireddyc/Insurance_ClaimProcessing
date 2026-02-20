@@ -3,6 +3,7 @@
  * Get current Angular version and all related package versions
  */
 import { getAllAngularPackages, getNodeNpmVersions, getCliVersion } from '../utils/angular-utils.js';
+import { classifyError, mcpError } from '../utils/mcp-error.js';
 
 export const checkAngularVersionTool = {
   name: 'check_angular_version',
@@ -52,15 +53,7 @@ export async function checkAngularVersion(args: any) {
         text: JSON.stringify(result, null, 2),
       }],
     };
-  } catch (error: any) {
-    return {
-      content: [{
-        type: 'text',
-        text: JSON.stringify({
-          error: `Failed to check Angular version: ${error.message}`,
-        }, null, 2),
-      }],
-      isError: true,
-    };
+  } catch (error: unknown) {
+    return mcpError(classifyError(error, 'check_angular_version', { projectPath }));
   }
 }

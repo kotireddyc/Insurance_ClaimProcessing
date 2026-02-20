@@ -22,6 +22,15 @@ export interface Claim {
   createdAt: Date;
   updatedAt: Date;
   createdBy: string;
+  reason?: string;
+}
+
+export interface PaginatedClaimsResponse {
+  data: Claim[];
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
 }
 
 export interface CreateClaimRequest {

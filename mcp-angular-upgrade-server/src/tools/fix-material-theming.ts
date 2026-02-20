@@ -5,6 +5,7 @@
 import { readFile, writeFile } from 'fs/promises';
 import { join } from 'path';
 import { createBackup } from '../utils/file-utils.js';
+import { classifyError, mcpError } from '../utils/mcp-error.js';
 
 export const fixMaterialThemingTool = {
   name: 'fix_material_theming',
@@ -141,15 +142,11 @@ html {
         }, null, 2),
       }],
     };
-  } catch (error: any) {
-    return {
-      content: [{
-        type: 'text',
-        text: JSON.stringify({
-          error: `Failed to fix Material theming: ${error.message}`,
-        }, null, 2),
-      }],
-      isError: true,
-    };
+  } catch (error: unknown) {
+    return mcpError(classifyError(error, 'fix_material_theming', {
+      projectPath,
+      stylesPath,
+      fullPath: join(projectPath, stylesPath),
+    }));
   }
 }

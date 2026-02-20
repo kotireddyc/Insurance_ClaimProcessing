@@ -4,6 +4,7 @@
  */
 import { getAngularVersion, getCompatibilityInfo } from '../utils/angular-utils.js';
 import { readPackageJson } from '../utils/file-utils.js';
+import { classifyError, mcpError } from '../utils/mcp-error.js';
 
 export const analyzeUpgradeCompatibilityTool = {
   name: 'analyze_upgrade_compatibility',
@@ -33,11 +34,29 @@ export async function analyzeUpgradeCompatibility(args: any) {
   const { targetVersion, projectPath = process.cwd(), checkDependencies = true } = args;
 
   try {
-    const targetMajor = parseInt(targetVersion);
+    const targetMajor = parseInt(targetVersion, 10);
+    if (isNaN(targetMajor) || targetMajor < 1) {
+      return mcpError({
+        errorCode: 'INVALID_TARGET_VERSION',
+        errorCategory: 'VALIDATION',
+        message: `targetVersion must be a positive integer (e.g. "18", "19"). Received: "${targetVersion}"`,
+        retryable: false,
+        suggestedAction: 'Pass a numeric major version string such as "18" or "19".',
+        context: { targetVersion },
+      });
+    }
+
     const currentVersion = await getAngularVersion(projectPath);
 
     if (!currentVersion) {
-      throw new Error('Could not determine current Angular version');
+      return mcpError({
+        errorCode: 'ANGULAR_NOT_FOUND',
+        errorCategory: 'VALIDATION',
+        message: 'Could not detect Angular version. The project may not be an Angular application.',
+        retryable: false,
+        suggestedAction: 'Verify projectPath points to an Angular project containing package.json with @angular/core.',
+        context: { projectPath },
+      });
     }
 
     const currentMajor = parseInt(currentVersion.split('.')[0]);
@@ -142,15 +161,7 @@ export async function analyzeUpgradeCompatibility(args: any) {
         text: JSON.stringify(result, null, 2),
       }],
     };
-  } catch (error: any) {
-    return {
-      content: [{
-        type: 'text',
-        text: JSON.stringify({
-          error: `Failed to analyze compatibility: ${error.message}`,
-        }, null, 2),
-      }],
-      isError: true,
-    };
+  } catch (error: unknown) {
+    return mcpError(classifyError(error, 'analyze_upgrade_compatibility', { projectPath, targetVersion }));
   }
 }

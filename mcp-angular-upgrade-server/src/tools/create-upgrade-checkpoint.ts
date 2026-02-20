@@ -3,6 +3,7 @@
  * Create a git checkpoint before upgrade
  */
 import { executeCommand } from '../utils/exec.js';
+import { classifyError, mcpError } from '../utils/mcp-error.js';
 
 export const createUpgradeCheckpointTool = {
   name: 'create_upgrade_checkpoint',
@@ -36,18 +37,17 @@ export async function createUpgradeCheckpoint(args: any) {
   } = args;
 
   try {
-    // Check if git repo
+    // Check if git repo — VALIDATION: must be initialized before this tool is useful
     const gitCheck = await executeCommand('git status', { cwd: projectPath });
     if (!gitCheck.success) {
-      return {
-        content: [{
-          type: 'text',
-          text: JSON.stringify({
-            error: 'Not a git repository. Initialize git first.',
-          }, null, 2),
-        }],
-        isError: true,
-      };
+      return mcpError({
+        errorCode: 'GIT_NOT_INITIALIZED',
+        errorCategory: 'VALIDATION',
+        message: 'The project directory is not a git repository.',
+        retryable: false,
+        suggestedAction: 'Run "git init && git add . && git commit -m \'initial\'" in the project directory first.',
+        context: { projectPath },
+      });
     }
 
     // Get current branch
@@ -59,15 +59,20 @@ export async function createUpgradeCheckpoint(args: any) {
     const tagResult = await executeCommand(`git tag ${tagName}`, { cwd: projectPath });
 
     if (!tagResult.success) {
-      return {
-        content: [{
-          type: 'text',
-          text: JSON.stringify({
-            error: `Failed to create git tag: ${tagResult.stderr}`,
-          }, null, 2),
-        }],
-        isError: true,
-      };
+      const stderr = tagResult.stderr ?? '';
+      const isDuplicate = stderr.includes('already exists');
+      return mcpError({
+        errorCode: isDuplicate ? 'DUPLICATE_CHECKPOINT' : 'GIT_TAG_FAILED',
+        errorCategory: isDuplicate ? 'VALIDATION' : 'EXECUTION',
+        message: isDuplicate
+          ? `Checkpoint tag "${tagName}" already exists.`
+          : `Failed to create git tag: ${stderr}`,
+        retryable: false,
+        suggestedAction: isDuplicate
+          ? 'Use a different phase name or delete the existing tag with "git tag -d <tag>".'
+          : 'Check git repository state and retry.',
+        context: { tagName, phase, stderr },
+      });
     }
 
     // Get current commit
@@ -97,15 +102,7 @@ export async function createUpgradeCheckpoint(args: any) {
         }, null, 2),
       }],
     };
-  } catch (error: any) {
-    return {
-      content: [{
-        type: 'text',
-        text: JSON.stringify({
-          error: `Failed to create checkpoint: ${error.message}`,
-        }, null, 2),
-      }],
-      isError: true,
-    };
+  } catch (error: unknown) {
+    return mcpError(classifyError(error, 'create_upgrade_checkpoint', { projectPath, phase }));
   }
 }

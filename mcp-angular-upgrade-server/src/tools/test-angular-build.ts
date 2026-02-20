@@ -3,6 +3,7 @@
  * Test if Angular build works after upgrade
  */
 import { executeCommand } from '../utils/exec.js';
+import { classifyError, mcpError } from '../utils/mcp-error.js';
 
 export const testAngularBuildTool = {
   name: 'test_angular_build',
@@ -52,24 +53,39 @@ export async function testAngularBuild(args: any) {
     const buildTime = Date.now() - startTime;
 
     if (!result.success) {
-      // Parse build errors
-      const errors: string[] = [];
       const errorLines = result.stderr.split('\n').filter(line =>
         line.includes('Error:') || line.includes('ERROR')
       );
+      const lowerOutput = (result.stderr + result.stdout).toLowerCase();
 
-      return {
-        content: [{
-          type: 'text',
-          text: JSON.stringify({
-            success: false,
-            buildTime,
-            errors: errorLines.slice(0, 10), // First 10 errors
-            fullOutput: result.stderr.substring(0, 1000),
-          }, null, 2),
-        }],
-        isError: true,
-      };
+      // Build timed out — transient, increase timeout and retry
+      if (lowerOutput.includes('timed out') || lowerOutput.includes('timeout')) {
+        return mcpError({
+          errorCode: 'BUILD_TIMEOUT',
+          errorCategory: 'TRANSIENT',
+          message: `Build timed out after ${timeout}ms.`,
+          retryable: true,
+          retryAfterMs: 0,
+          suggestedAction: `Retry with a higher timeout value (current: ${timeout}ms). Try ${timeout * 2}ms.`,
+          context: { configuration, buildTime },
+        });
+      }
+
+      // TypeScript / compilation errors — agent must fix code, not retry
+      return mcpError({
+        errorCode: 'BUILD_FAILED',
+        errorCategory: 'EXECUTION',
+        message: `Angular build failed with ${errorLines.length} error(s) after ${buildTime}ms.`,
+        retryable: false,
+        suggestedAction: 'Fix the TypeScript/compilation errors listed in the context before retrying the build.',
+        context: {
+          configuration,
+          buildTime,
+          errorCount: errorLines.length,
+          errors: errorLines.slice(0, 10),
+          fullOutput: result.stderr.substring(0, 1000),
+        },
+      });
     }
 
     // Parse bundle sizes from output
@@ -112,15 +128,7 @@ export async function testAngularBuild(args: any) {
         }, null, 2),
       }],
     };
-  } catch (error: any) {
-    return {
-      content: [{
-        type: 'text',
-        text: JSON.stringify({
-          error: `Failed to test build: ${error.message}`,
-        }, null, 2),
-      }],
-      isError: true,
-    };
+  } catch (error: unknown) {
+    return mcpError(classifyError(error, 'test_angular_build', { projectPath, configuration }));
   }
 }

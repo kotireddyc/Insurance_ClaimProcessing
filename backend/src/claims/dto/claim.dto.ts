@@ -115,4 +115,27 @@ export class ClaimResponseDto {
     description: 'User who created the claim',
   })
   createdBy: string;
+
+  @ApiProperty({
+    description: 'Reason for the most recent status change',
+    required: false,
+  })
+  reason?: string;
+}
+
+export class PaginatedClaimsResponseDto {
+  @ApiProperty({ type: [ClaimResponseDto], description: 'Claims for the current page' })
+  data: ClaimResponseDto[];
+
+  @ApiProperty({ description: 'Total number of claims matching the filter', example: 15 })
+  total: number;
+
+  @ApiProperty({ description: 'Current page number (1-based)', example: 1 })
+  page: number;
+
+  @ApiProperty({ description: 'Number of items per page', example: 10 })
+  limit: number;
+
+  @ApiProperty({ description: 'Total number of pages', example: 2 })
+  totalPages: number;
 }
